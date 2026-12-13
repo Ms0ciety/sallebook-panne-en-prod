@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SalleBook – Réservation des salles</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 0; background: #F1F4F6; color: #14212B; }
+  header { background: #0E1B26; color: #fff; padding: 24px 40px; }
+  header h1 { margin: 0; font-size: 28px; } header p { margin: 4px 0 0; color: #B9C7D2; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 20px; display: grid; gap: 20px; }
+  section { background: #fff; border-radius: 12px; padding: 20px 24px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  .etat { font-family: monospace; padding: 8px 12px; border-radius: 8px; background: #F1F4F6; white-space: pre-wrap; }
+  .ok { color: #17804A; } .ko { color: #C2410C; }
+  table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #DCE2E7; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; } input, select, button { padding: 8px; font-size: 14px; }
+  button { background: #1559C9; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header><h1>SalleBook</h1><p>Réservation des salles de l’école</p></header>
+<main>
+  <section><h2>État du service</h2><div id="etat" class="etat">Chargement…</div></section>
+  <section><h2>Salles</h2><table id="salles"><tr><th>Code</th><th>Places</th></tr></table></section>
+  <section>
+    <h2>Réserver</h2>
+    <form id="form">
+      <select id="salle"></select>
+      <input id="creneau" placeholder="ex. 02/12 10h-12h" required>
+      <input id="email" type="email" placeholder="email" required>
+      <button>Réserver</button>
+    </form>
+    <p id="msg"></p>
+  </section>
+  <section><h2>Réservations</h2><table id="resas"><tr><th>#</th><th>Salle</th><th>Créneau</th><th>Email</th></tr></table></section>
+</main>
+<script>
+async function get(url) {
+  const r = await fetch(url);
+  const texte = await r.text();
+  try { return { ok: r.ok, code: r.status, data: JSON.parse(texte) }; }
+  catch { return { ok: false, code: r.status, data: texte.slice(0, 200) }; }
+}
+async function charger() {
+  const h = await get('/api/health');
+  const info = await get('/api/info');
+  const etat = document.getElementById('etat');
+  etat.className = 'etat ' + (h.ok ? 'ok' : 'ko');
+  etat.textContent = (h.ok ? '✔ API et base de données OK' : '✘ Problème (HTTP ' + h.code + ')') +
+    '\n' + JSON.stringify(h.data) + (info.ok ? '\nRéponse servie par le conteneur : ' + info.data.conteneur : '');
+  const s = await get('/api/salles');
+  const t = document.getElementById('salles'); const sel = document.getElementById('salle');
+  t.innerHTML = '<tr><th>Code</th><th>Places</th></tr>'; sel.innerHTML = '';
+  if (s.ok) s.data.forEach(x => { t.innerHTML += `<tr><td>${x.code}</td><td>${x.capacite}</td></tr>`; sel.innerHTML += `<option>${x.code}</option>`; });
+  else t.innerHTML += `<tr><td colspan="2" class="ko">${JSON.stringify(s.data)}</td></tr>`;
+  const r = await get('/api/reservations');
+  const tr = document.getElementById('resas');
+  tr.innerHTML = '<tr><th>#</th><th>Salle</th><th>Créneau</th><th>Email</th></tr>';
+  if (r.ok) r.data.forEach(x => { tr.innerHTML += `<tr><td>${x.id}</td><td>${x.salle}</td><td>${x.creneau}</td><td>${x.email}</td></tr>`; });
+}
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { salle: salle.value, creneau: creneau.value, email: email.value };
+  const r = await fetch('/api/reservations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  document.getElementById('msg').textContent = r.ok ? 'Réservation enregistrée.' : 'Erreur : ' + await r.text();
+  charger();
+});
+charger();
+</script>
+</body>
+</html>
